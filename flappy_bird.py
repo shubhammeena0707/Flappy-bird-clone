@@ -113,6 +113,12 @@ HIGH_SCORE_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "flappy_highscore.json"
 )
 
+# ---------------- Settings ----------------
+MUSIC_ENABLED = False  # Set True after adding background_music.mp3
+SFX_ENABLED = True
+START_THEME_INDEX = 0
+THEME_FADE_FRAMES = FPS
+
 
 def load_high_score():
     """Read the saved best score from disk. Returns 0 if missing/corrupt/unwritable."""
@@ -310,12 +316,22 @@ class Game:
         self.ground_scroll = 0
         self.high_score = load_high_score()  # loaded once, persists across resets
         self.sounds = build_sounds()
+        if MUSIC_ENABLED:
+            try:
+                pygame.mixer.music.load("background_music.mp3")
+                pygame.mixer.music.set_volume(0.4)
+                pygame.mixer.music.play(-1)
+            except Exception:
+                pass
 
         self.clouds = [self._spawn_cloud(random.uniform(0, SCREEN_WIDTH)) for _ in range(CLOUD_COUNT)]
-        self.theme = THEMES[0]
+        self.theme = THEMES[START_THEME_INDEX]
         self.bg_surface = None
         self.stars = []
         self._build_background()
+        self.fade_surface=None
+        self.fade_timer=0
+        self._old_bg_surface=None
 
         self.reset()
 
@@ -350,6 +366,8 @@ class Game:
         self.bg_surface = surf
 
     def play_sound(self, name):
+        if not SFX_ENABLED:
+            return
         sound = self.sounds.get(name)
         if sound:
             sound.play()
@@ -366,7 +384,7 @@ class Game:
         self.started = False
         self.score_saved = False
         self.level_up_timer = 0
-        self.theme = THEMES[0]
+        self.theme = THEMES[START_THEME_INDEX]
         self._build_background()
 
     def spawn_pipes_if_needed(self):
@@ -403,8 +421,12 @@ class Game:
             theme_index = ((self.level - 1) // LEVELS_PER_THEME) % len(THEMES)
             new_theme = THEMES[theme_index]
             if new_theme is not self.theme:
+                self._old_bg_surface = self.bg_surface.copy()
                 self.theme = new_theme
                 self._build_background()
+                self.fade_surface = self.bg_surface.copy()
+                self.bg_surface = self._old_bg_surface
+                self.fade_timer = THEME_FADE_FRAMES
 
     def update_score(self):
         for pipe in self.pipes:
@@ -427,6 +449,15 @@ class Game:
 
         if self.level_up_timer > 0:
             self.level_up_timer -= 1
+
+        if self.fade_timer>0 and self.fade_surface is not None:
+            self.fade_timer-=1
+            alpha=int(255*(1-self.fade_timer/max(1,THEME_FADE_FRAMES)))
+            self.bg_surface=self._old_bg_surface.copy()
+            overlay=self.fade_surface.copy()
+            overlay.set_alpha(alpha)
+            self.bg_surface.blit(overlay,(0,0))
+
 
         if not self.started or self.game_over:
             return
