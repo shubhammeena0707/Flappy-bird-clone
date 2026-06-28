@@ -14,6 +14,10 @@ A Python recreation of the classic Flappy Bird, built with **Pygame-CE**. Featur
 - **High score persistence** — best score is saved to a local `flappy_highscore.json` file and reloaded on next launch.
 - **Async game loop** — uses `asyncio.sleep(0)` in the main loop so the game also runs as a browser build via [pygbag](https://github.com/pygame-web/pygbag).
 - **Cross-input support** — keyboard (`SPACE` / `UP`), mouse clicks, and touch (`FINGERDOWN`) all trigger the same flap action.
+- **Sound effects** — flap, score, collision, and level-up sounds, all synthesized at runtime with `numpy` (no audio asset files needed). Degrades silently if `numpy` or an audio device isn't available.
+- **Parallax background** — drifting puffy clouds scroll independently of pipe speed, so the sky stays alive even on the menu/game-over screen.
+- **Level-based visual themes** — the sky, ground, and pipe colors cycle through Day → Sunset → Dusk → Night (with stars) as the player levels up.
+- **Configurable resolution** — `SCREEN_WIDTH` / `SCREEN_HEIGHT` are top-level constants; every layout calculation (bird position, pipe spawn points, HUD placement) derives from them.
 
 ## Controls
 
@@ -28,11 +32,12 @@ A Python recreation of the classic Flappy Bird, built with **Pygame-CE**. Featur
 
 - Python 3.10+
 - [pygame-ce](https://pyga.me/)
+- `numpy` (optional — only needed for the synthesized sound effects; the game runs fine, just silently, without it)
 
 ## Installation
 
 ```bash
-pip install pygame-ce
+pip install pygame-ce numpy
 ```
 
 ## Running the Game
@@ -60,22 +65,20 @@ A pipe counts as "passed" once it scrolls behind the bird's x-position, incremen
 ### Collision detection
 The bird's bounding circle (as a rect) is checked against the top and bottom pipe rects each frame, plus the ground and screen ceiling.
 
+### Visual themes
+Themes are precomputed (sky gradient + stars) and cached as a single background `Surface`, rebuilt only when the theme actually changes — not redrawn every frame. The active theme is picked by `((level - 1) // LEVELS_PER_THEME) % len(THEMES)`, so it cycles continuously the longer you survive.
+
+### Sound
+`build_sounds()` synthesizes each effect as a short frequency sweep ("chirp") directly into a NumPy waveform, then hands it to `pygame.sndarray.make_sound()` — no `.wav`/`.ogg` files in the repo. If `numpy` isn't installed or `pygame.mixer.init()` fails (e.g. no audio device), `build_sounds()` returns `{}` and `play_sound()` silently no-ops.
+
 ## Project Structure
 
 Single-file project (`flappy_bird.py`) organized into:
 
 - **`Bird`** — position, velocity, rotation, and rendering for the player character
-- **`Pipe`** — a top/bottom pipe pair with its own gap, speed, and collision rects
-- **`Game`** — owns game state (score, level, pipes list), the update loop, difficulty recalculation, drawing/HUD, and high score I/O
+- **`Cloud`** — background parallax puff, drifts at a constant speed independent of gameplay
+- **`Pipe`** — a top/bottom pipe pair with its own gap, speed, and collision rects (color comes from the active theme at draw time)
+- **`Game`** — owns game state (score, level, theme, pipes, clouds), the update loop, difficulty/theme recalculation, drawing/HUD, sound playback, and high score I/O
+- **`build_sounds()` / `_make_chirp()`** — runtime sound synthesis
 - **`main()`** — async event loop handling input and driving `update()` / `draw()`
 
-## Possible Improvements
-
-- Sound effects (flap, score, collision)
-- Background parallax / clouds
-- Difficulty-based visual themes per level
-- Configurable screen size
-
-## License
-
-This project is for personal/educational use.
